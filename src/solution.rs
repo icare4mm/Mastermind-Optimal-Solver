@@ -32,7 +32,6 @@ pub enum Child {
 
 /// One node of the strategy tree (C: struct Solution).
 pub struct Node {
-    #[allow(dead_code)] // not read yet; the tree output (output.c) will use it
     pub depth: usize,  // 0 for the first guess
     pub guess: usize,  // the code guessed in this node (C: permutation)
     pub score: usize,  // criteria, see the top of the file
@@ -44,7 +43,7 @@ pub struct Node {
 
 impl Node {
     /// A node with all children impossible.
-    fn new(depth: usize, guess: usize) -> Node {
+    pub fn new(depth: usize, guess: usize) -> Node {
         let mut children = Vec::new();
         for _ in 0..RESPONSES {
             children.push(Child::Impossible);
