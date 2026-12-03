@@ -102,14 +102,16 @@ codes=1296 errors=0 total=5625 max=6 avg=4.3403 dist=1:1,2:8,3:83,4:663,5:539,6:
 
 ## Source files
 
-| File | Content | C original |
+The C original by Arfst Ludwig is a single file, `mastermind.c`. The right column lists its functions.
+
+| File | Content | Functions in the original `mastermind.c` |
 |---|---|---|
-| `src/main.rs` | parameters, command line, program flow | `main.c`, `mastermind.h` |
-| `src/evaluation.rs` | the response to a guess (`eval`), precomputed for all pairs | `evaluation.c` |
-| `src/symmetry.rs` | position and color symmetries (`apply`) | `symmetry.c` |
-| `src/solution.rs` | tree, lower bound, search | `solution.c` |
-| `src/verify.rs` | plays all codes through the tree | `verify.c` |
-| `src/output.rs` | table, YAML and bracket notation | `output.c` |
+| `src/main.rs` | parameters, command line, program flow | `main` (without command-line options) |
+| `src/evaluation.rs` | the response to a guess (`eval`), precomputed for all pairs | `mkeval`, `eval` |
+| `src/symmetry.rs` | position and color symmetries (`apply`) | `mksymmetry`, `permutate` |
+| `src/solution.rs` | tree, lower bound, search | `mksolution`, `allocsolution`, `freesolution`, `mkbound`, `bound`, `enumerate`, `enumperm`, `enumcol`, `cmpscore` |
+| `src/verify.rs` | plays all codes through the tree | – (new) |
+| `src/output.rs` | table, YAML and bracket notation | `printperm`, `printrow`, `printsolution` (table only; YAML and bracket notation are new) |
 
 Some things are simpler than in C:
 - In C, one integer encodes the three kinds of child through value ranges and a flag bit. Here this is an `enum` with `match`.

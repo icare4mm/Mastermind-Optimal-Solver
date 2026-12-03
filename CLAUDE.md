@@ -1,0 +1,44 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+Rust port of an exact Mastermind solver (4 positions, 6 colors, repetitions allowed). It computes a strategy tree that is optimal in the expected case and proves it by branch-and-bound search. Ported (2026-12-03) from the C version in the sibling folder `../mms2` (private repo `icare4mm/mms2`, based on https://github.com/arfst23/Mastermind by Arfst Ludwig). The C version is the reference: its CLAUDE.md explains the algorithm in more detail, and `doc/` there has transcriptions of Knuth 1976, Neuwirth 1982 and Koyama & Lai 1993. This repo is public (`icare4mm/MMSRust`), GPL-3.0 like the original. Never copy `doc/` from the C repo here: the papers are copyrighted.
+
+**Scope: 4 positions × 6 colors only** (user decision). Do not generalize to other sizes unless the user asks.
+
+## Working with the user
+
+- The user communicates in German; code, comments, README and commit messages are in English.
+- Purpose is teaching: students (computer science) should be able to read the code. The user is also new to Rust, VS Code and GitHub, and learning these tools (and working with Claude) is an explicit goal.
+- Work step by step and wait for the user before the next step. Explain commands, files and tools in German, with click-by-click instructions for VS Code / GitHub when the user has to act. The user is new to debugging: give step-by-step instructions for the debugger.
+- Keep replies short and to the point ("stay focused!").
+- Commit and push only when asked. The user works directly on `main`.
+
+## Code style (didactics first)
+
+Use simple constructs: plain structs, `Vec`, fixed arrays, `for` loops over indices, `enum` with `match`, `Option`. Avoid lifetimes, generics, traits, iterator chains/closures, macros (other than `println!`/`format!`/`assert!`) and `unsafe` unless clearly needed; explain any that are used. Keep the C function names (`enumerate`, `enumperm`, `enumcol`, …) so the versions can be compared, and mention the C name in the doc comment (`(C: mkeval)`).
+
+## Build, run, test
+
+- `cargo run --release` – table of the tree (default depth 6). Always use `--release` for the search; the debug build is ~20× slower.
+- `cargo run --release -- -v` – summary line; `-d 5` max 5 guesses; `-y` YAML; `-i` bracket notation of Irving / Koyama & Lai; `-c <c>` first color letter (`1` gives digits); `-o <file>` output file.
+- `cargo test --release` – all tests (~1 s; debug ~15 s). `solution::tests::same_result_as_c_version` is the regression test: it must give exactly
+  - depth 5: `codes=1296 errors=0 total=5626 max=5 avg=4.3410 dist=1:1,2:8,3:83,4:660,5:544`
+  - depth 6: `codes=1296 errors=0 total=5625 max=6 avg=4.3403 dist=1:1,2:8,3:83,4:663,5:539,6:2`
+  Run it after any change to the search.
+- Table and YAML output are byte-identical to the C program (except line endings and the C `cpu=` line). The YAML is used as input for further programs: do not change its format without asking.
+
+## Architecture
+
+- `main.rs`: constants (`POSITIONS`, `COLORS`, `CODES` = 1296, `RESPONSES` = 14), command line, `enum Format`.
+- `evaluation.rs`: `Evaluation` – full 1296×1296 response table (C stores half); `colors_of`/`code_of` convert between code number and colors (base 6, first position most significant).
+- `symmetry.rs`: `Symmetries` – 24 position × 720 color permutations, `apply(s, code)` with `s = position + 24 * color` (same numbering as C).
+- `solution.rs`: `Node`, `enum Child { Impossible, Leaf(code), Subtree(Node) }` (replaces the C `Row` encoding and node pool), `Solver` with `enumerate` → `enumperm` → `enumcol`, `make_bound`. `None` replaces C's `SOLUTIONS`. Criteria compared as tuple `(score, max, convex, rows)`.
+- `verify.rs`: plays all codes through the tree, returns `(errors, summary line)`.
+- `output.rs`: `table`, `yaml`, `irving`, each returns a `String`.
+
+Response order (index of `children`): `---- O--- OO-- OOO- OOOO X--- XO-- XOO- XOOO XX-- XXO- XXOO XXX- XXXX`; `X` = right color and position, index 13 = the guess was the secret.
+
+The search order matters for which tree wins among equal scores. Keep it identical to C: candidates before other codes, ascending code order, sort guesses by `(estimate, code)`, the column sort in `enumperm`, pruning with `lower >= upper`.
