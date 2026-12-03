@@ -1,0 +1,136 @@
+# MMSRust – an optimal Mastermind solver in Rust
+
+This program computes a strategy for Mastermind (4 positions, 6 colors, colors may repeat) that needs the **smallest possible average number of guesses**, and it proves that no better strategy exists.
+
+| Max. guesses allowed | Total guesses over all 1296 codes | Average |
+|---|---|---|
+| 6 | 5625 | 4.3403 |
+| 5 | 5626 | 4.3410 |
+
+These are the optimal values found by Koyama & Lai (1993). The whole search takes about half a second.
+
+The program is a port of a C program by Arfst Ludwig ([arfst23/Mastermind](https://github.com/arfst23/Mastermind)). It was written to be **read and learned from**: it uses only simple Rust (structs, `Vec`, `for` loops, `enum` with `match`) and keeps the function names of the C version, so both can be compared side by side.
+
+## Getting started
+
+1. Install Rust from [rustup.rs](https://rustup.rs). On Windows, Rust also needs the Microsoft C++ Build Tools; the installer offers to install them.
+2. Optional: install [VS Code](https://code.visualstudio.com) with the extension **rust-analyzer**.
+3. Clone the repository and run:
+
+```
+cargo run --release
+```
+
+Always use `--release` for the search. Without it Rust builds without optimization, and the search is about 20 times slower.
+
+Options go after `--`, so that `cargo` passes them on to the program:
+
+```
+cargo run --release -- --verify
+cargo run --release -- --depth 5 --yaml --out tree.yml
+```
+
+| Option | Meaning |
+|---|---|
+| `--depth`, `-d <n>` | maximum number of guesses, at least 5 (default 6) |
+| `--yaml`, `-y` | print the tree as YAML |
+| `--irving`, `-i` | print the tree in the bracket notation of Irving / Koyama & Lai |
+| `--verify`, `-v` | play all 1296 codes through the tree and print only a summary |
+| `--char`, `-c <c>` | letter for the first color (default `a`; `1` gives digits as in the papers) |
+| `--out`, `-o <file>` | write the output to a file |
+
+### Output formats
+
+Responses are written with `X` for "right color at the right position" and `O` for "right color at a wrong position". For example, `XO--` means one `X` and one `O`. There are 14 possible responses.
+
+**Summary** (`--verify`): `dist` shows how many codes are found with 1, 2, 3, … guesses.
+
+```
+codes=1296 errors=0 total=5625 max=6 avg=4.3403 dist=1:1,2:8,3:83,4:663,5:539,6:2
+```
+
+**Table** (default): one line per node of the strategy tree. Each line shows the node number, which guess this is (the first guess is 1) and the code to guess. After that, each response column shows what to do next:
+- `>nnn` means continue at node `nnn`;
+- a code means exactly one code is left, so guess it;
+- `----` means this response is impossible.
+
+```
+           ---- O--- OO-- OOO- OOOO X--- XO-- XOO- XOOO XX-- XXO- XXOO XXX- XXXX
+000 1 aabc >001 >002 >003 >004 >005 >006 >007 >008 >009 >010 >011 >012 >013 aabc
+001 2 ddef ---- ---- >014 >015 >016 >017 >018 >019 >020 >021 >022 >023 >024 ddef
+```
+
+**YAML** (`--yaml`): the same tree, in a format for reading it into other programs. A node is a list with two items: the guess, then a map from each possible response to what follows. That is either a code or another node.
+
+```yaml
+---
+- aabc
+- ----:
+    - ddef
+    - OO--:
+        - deee
+        - O---: fffd
+```
+
+**Bracket notation** (`--irving`): the notation of Irving (1978), which Koyama & Lai used to publish their strategy. `n` is the number of codes still possible:
+- `n(yyyy)`: guess `yyyy`, and the response tells the secret. A `*` means `yyyy` itself cannot be the secret.
+- `n(yyyy: …)`: guess `yyyy`. The 14 entries say what follows each response, in the order `OOOO, OOO-, OO--, O---, ----; XOOO, XOO-, XO--, X---; XXOO, XXO-, XX--; XXX-; XXXX`.
+
+```
+1296(1123: 2(2311), 44(2345: 0, 6(3412), 10(3612: 1, 0, 0, 0, 0; 1, 1, 2(4211), 0; ...
+```
+
+## How it works
+
+**Codes are numbers.** A code with 4 positions and 6 colors is a number from 0 to 1295, written in base 6. For example, `abcd` (colors 0, 1, 2, 3) is 0·216 + 1·36 + 2·6 + 3 = 51.
+
+**Strategy tree.** Every node is a guess, with one child per response. A child is one of three things (`enum Child` in `solution.rs`):
+- impossible;
+- a single remaining code (a leaf);
+- another node.
+
+**Search.** The program builds the tree from the top. For the codes that are still possible, `enumerate` tries every useful guess. `enumperm` builds the subtrees for one guess, one per response. `enumcol` handles one response and either finishes it directly (1 or 2 codes left) or calls `enumerate` again (recursion). The program keeps the best tree, compared by these criteria in order:
+1. total number of guesses (the expected case);
+2. the worst case;
+3. the sum of squared depths (prefers an even distribution);
+4. the number of nodes.
+
+**Branch and bound.** Trying every tree would take far too long. Three ideas make the search fast:
+- **Lower bound** (`make_bound`): with one more guess, at most 1 code can be found. With two more, at most 13 more, one per response that is not `XXXX`. With three more, at most 13·13 more, and so on. This gives a lower bound on the cost of any set of codes. As soon as the bound for a guess is already worse than the best tree found so far, the guess is dropped without building its tree.
+- **Symmetries** (`symmetry.rs`): renaming colors or reordering positions does not change the game. Two guesses that a symmetry maps onto each other give equally good trees, so only one of them is tried. Of the 1296 possible first guesses only 5 really differ: `aaaa aaab aabb aabc abcd`.
+- **Good order**: guesses with the best estimate are tried first, so a good tree is found early and the bound can drop many others.
+
+## Source files
+
+| File | Content | C original |
+|---|---|---|
+| `src/main.rs` | parameters, command line, program flow | `main.c`, `mastermind.h` |
+| `src/evaluation.rs` | the response to a guess (`eval`), precomputed for all pairs | `evaluation.c` |
+| `src/symmetry.rs` | position and color symmetries (`apply`) | `symmetry.c` |
+| `src/solution.rs` | tree, lower bound, search | `solution.c` |
+| `src/verify.rs` | plays all codes through the tree | `verify.c` |
+| `src/output.rs` | table, YAML and bracket notation | `output.c` |
+
+Some things are simpler than in C:
+- In C, one integer encodes the three kinds of child through value ranges and a flag bit. Here this is an `enum` with `match`.
+- C has its own memory pool for the nodes. Rust frees a tree automatically when it is no longer needed.
+- "No solution" is `Option<Node>`, which is `None` or `Some(node)`, instead of a special number.
+
+## Tests
+
+```
+cargo test --release
+```
+
+The tests check single responses, the symmetries, the lower bound and the output formats. They also run the whole search and compare the summary with the C version: total 5626 with at most 5 guesses and 5625 with at most 6. Each test sits at the end of its source file, in a block marked `#[cfg(test)]`.
+
+## References
+
+- D. E. Knuth: *The Computer as Master Mind.* Journal of Recreational Mathematics 9 (1), 1976–77.
+- R. W. Irving: *Towards an Optimum Mastermind Strategy.* Journal of Recreational Mathematics 11 (2), 1978–79.
+- E. Neuwirth: *Some Strategies for Mastermind.* Zeitschrift für Operations Research 26, 1982.
+- K. Koyama, T. W. Lai: *An Optimal Mastermind Strategy.* Journal of Recreational Mathematics 25 (4), 1993.
+
+## License
+
+GNU General Public License v3.0, like the C original by Arfst Ludwig. See [LICENSE](LICENSE).
