@@ -15,7 +15,7 @@ pub const COLORS: usize = 6;
 pub const CODES: usize = 1296; // COLORS ^ POSITIONS (C: PERMUTATIONS)
 pub const RESPONSES: usize = 14; // possible responses (C: COLUMNS)
 
-const USAGE: &str = "Usage: mastermind [options]
+const USAGE: &str = "Usage: mastermind-optimal-solver [options]
   --depth|-d <n>   maximum number of guesses, at least 5 (default 6)
   --yaml|-y        print the tree as YAML
   --irving|-i      print the tree in the nested-bracket notation of Irving / Koyama & Lai

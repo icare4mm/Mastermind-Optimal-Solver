@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "mastermind"
+name = "mastermind-optimal-solver"
 version = "0.1.0"

@@ -1,4 +1,4 @@
-# MMSRust – an optimal Mastermind solver in Rust
+# mastermind-optimal-solver – an optimal Mastermind solver in Rust
 
 This program computes a strategy for Mastermind (4 positions, 6 colors, colors may repeat) that needs the **smallest possible average number of guesses**, and it proves that no better strategy exists.
 

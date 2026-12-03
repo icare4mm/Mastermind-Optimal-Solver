@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Rust port of an exact Mastermind solver (4 positions, 6 colors, repetitions allowed). It computes a strategy tree that is optimal in the expected case and proves it by branch-and-bound search. Ported (2026-12-03) from the C version in `C:\Users\Harald\mms2\mms2` (private repo `icare4mm/mms2`, based on https://github.com/arfst23/Mastermind by Arfst Ludwig). The C version is the reference: its CLAUDE.md explains the algorithm in more detail, and `doc/` there has transcriptions of Knuth 1976, Neuwirth 1982 and Koyama & Lai 1993. This repo is public (`icare4mm/MMSRust`), GPL-3.0 like the original. Never copy `doc/` from the C repo here: the papers are copyrighted.
+Rust port of an exact Mastermind solver (4 positions, 6 colors, repetitions allowed). It computes a strategy tree that is optimal in the expected case and proves it by branch-and-bound search. Ported (2026-12-03) from the C version in `C:\Users\Harald\mms2\mms2` (private repo `icare4mm/mms2`, based on https://github.com/arfst23/Mastermind by Arfst Ludwig). The C version is the reference: its CLAUDE.md explains the algorithm in more detail, and `doc/` there has transcriptions of Knuth 1976, Neuwirth 1982 and Koyama & Lai 1993. This repo is public (`icare4mm/mastermind-optimal-solver`), GPL-3.0 like the original. Never copy `doc/` from the C repo here: the papers are copyrighted.
 
 **Scope: 4 positions × 6 colors only** (user decision). Do not generalize to other sizes unless the user asks.
 
