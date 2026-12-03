@@ -57,6 +57,16 @@ pub fn colors_of(code: usize) -> [usize; POSITIONS] {
     colors
 }
 
+/// Joins colors into a code, the opposite of `colors_of`.
+/// Example (6 colors): [0, 1, 2, 3] -> 51
+pub fn code_of(colors: [usize; POSITIONS]) -> usize {
+    let mut code = 0;
+    for position in 0..POSITIONS {
+        code = code * COLORS + colors[position];
+    }
+    code
+}
+
 /// Computes the response directly, without the table.
 fn compute_response(guess: usize, secret: usize) -> usize {
     let guess_colors = colors_of(guess);
