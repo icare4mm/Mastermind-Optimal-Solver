@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<!--
+  Web page for the Mastermind analysis. The server (src/server.rs) delivers
+  this page, style.css and app.js; app.js asks the server's REST interface
+  (/api/state, /api/tree, /api/rank) and shows the answers.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Mastermind analysis</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <h1>Mastermind analysis</h1>
+  <p class="hint">
+    4 positions, 6 colors (a to f). Enter a guess with its response, e.g.
+    <code>aabb:10</code>: the guess aabb got 1 peg for right color and position
+    and 0 pegs for right color at a wrong position.
+  </p>
+
+  <!-- 1. Situations -->
+  <section>
+    <h2>Situations</h2>
+    <form id="add-form">
+      <input id="situation-input" placeholder="aabb:10" size="10" autocomplete="off">
+      <button type="submit">Add</button>
+      <button type="button" id="undo-button">Undo</button>
+      <button type="button" id="reset-button">New game</button>
+    </form>
+    <ol id="situation-list"></ol>
+    <p id="message"></p>
+    <p id="status"></p>
+  </section>
+
+  <!-- 2. Analysis -->
+  <section>
+    <h2>Analysis</h2>
+    <button type="button" id="codes-button">Show codes</button>
+    <button type="button" id="rank-button">Rank next guesses</button>
+    <select id="rank-count">
+      <option value="20">best 20</option>
+      <option value="all">all</option>
+    </select>
+    <button type="button" id="tree-button">Optimal tree</button>
+    <div id="result"></div>
+  </section>
+</body>
+</html>
