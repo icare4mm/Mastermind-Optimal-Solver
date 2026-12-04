@@ -5,10 +5,30 @@ body {
   max-width: 60em;
   margin: 1em auto;
   padding: 0 1em;
+  line-height: 1.5;            /* space between lines */
+  background-color: #CAE1FF;   /* LightSteelBlue1 (X11 color, no CSS name) */
 }
 
-code, .code, table, input {
-  font-family: monospace;
+/* buttons, input field and selection list a bit higher */
+button, input, select {
+  padding: 0.35em 0.7em;
+}
+
+/* fixed-width font for codes: Consolas (Windows), else Courier New,
+   else the browser's monospace font */
+code, .code, .codes, table, input {
+  font-family: Consolas, "Courier New", monospace;
+}
+
+/* codes in the list of situations and in the tree: bold */
+#situation-list span.code, .tree span.code {
+  font-weight: bold;
+}
+
+/* the example text in the empty input field: pale, so it does not look
+   like real input */
+input::placeholder {
+  color: #bbb;
 }
 
 .hint {
