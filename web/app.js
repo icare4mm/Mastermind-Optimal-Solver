@@ -35,6 +35,7 @@ async function askServer(path, list, extra) {
 async function addSituation(text) {
   text = text.trim();
   if (text === "") {
+    showMessage("Enter a situation first, e.g. aabb:10 (Tab takes the example over).");
     return;
   }
   const newList = situations.concat([text]);
@@ -59,9 +60,14 @@ async function setSituations(list) {
   const ol = document.getElementById("situation-list");
   ol.textContent = "";
   for (let i = 0; i < situations.length; i++) {
+    // "aabb:10": the code in bold (see style.css), then the response
+    const parts = situations[i].split(":");
     const li = document.createElement("li");
-    li.textContent = situations[i];
     li.className = "code";
+    li.appendChild(codeSpan(parts[0]));
+    if (parts.length > 1) {
+      li.appendChild(document.createTextNode(":" + parts.slice(1).join(":")));
+    }
     ol.appendChild(li);
   }
 
@@ -180,8 +186,9 @@ function treeNode(node, path, response, open) {
   if (response !== "") {
     summary.appendChild(responseLabel(response));
   }
-  summary.appendChild(document.createTextNode(
-    "guess " + node.number + ": " + node.guess + "  (" + node.codes + " codes)"));
+  summary.appendChild(document.createTextNode("guess " + node.number + ": "));
+  summary.appendChild(codeSpan(node.guess));
+  summary.appendChild(document.createTextNode("  (" + node.codes + " codes)"));
   if (response !== "") {
     summary.appendChild(followLink(path));
   }
@@ -203,13 +210,23 @@ function treeNode(node, path, response, open) {
       li.appendChild(span);
     } else {
       li.appendChild(responseLabel(child.response));
-      li.appendChild(document.createTextNode("guess " + (node.number + 1) + ": " + child.leaf + "  (the only code left)"));
+      li.appendChild(document.createTextNode("guess " + (node.number + 1) + ": "));
+      li.appendChild(codeSpan(child.leaf));
+      li.appendChild(document.createTextNode("  (the only code left)"));
       li.appendChild(followLink(childPath));
     }
     ul.appendChild(li);
   }
   details.appendChild(ul);
   return details;
+}
+
+// A code like "acde" in the fixed-width font (class "code", see style.css).
+function codeSpan(code) {
+  const span = document.createElement("span");
+  span.className = "code";
+  span.textContent = code;
+  return span;
 }
 
 function responseLabel(response) {
@@ -240,6 +257,16 @@ function followLink(path) {
 document.getElementById("add-form").onsubmit = function (event) {
   event.preventDefault();   // do not reload the page
   addSituation(document.getElementById("situation-input").value);
+};
+// Tab in the empty input field takes the example text (placeholder) over
+// as real input. In a field that is not empty, Tab works as usual
+// (it moves on to the next button).
+document.getElementById("situation-input").onkeydown = function (event) {
+  const input = event.target;
+  if (event.key === "Tab" && !event.shiftKey && input.value === "") {
+    event.preventDefault();   // stay in the field
+    input.value = input.placeholder;
+  }
 };
 document.getElementById("undo-button").onclick = function () {
   setSituations(situations.slice(0, situations.length - 1));
