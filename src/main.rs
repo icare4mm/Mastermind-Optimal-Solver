@@ -2,10 +2,12 @@
 
 mod evaluation;
 mod output;
+mod situation;
 mod solution;
 mod symmetry;
 mod verify;
 
+use situation::Situation;
 use solution::Solver;
 use std::time::Instant;
 
@@ -15,8 +17,18 @@ pub const COLORS: usize = 6;
 pub const CODES: usize = 1296; // COLORS ^ POSITIONS (C: PERMUTATIONS)
 pub const RESPONSES: usize = 14; // possible responses (C: COLUMNS)
 
+/// Default for the maximum number of guesses, situations included.
+/// Optimal play needs only 5 or 6, but the guesses of a situation are
+/// often not optimal, so we allow more. Raise this value if needed
+/// (the search is not slower for the full game: 6, 7 and 8 give the same tree).
+const DEPTH_MAX_DEFAULT: usize = 8;
+
 const USAGE: &str = "Usage: mastermind-optimal-solver [options]
-  --depth|-d <n>   maximum number of guesses, at least 5 (default 6)
+  --situation|-s <code:response>
+                   a guess already played, e.g. -s aabb:10 (1 peg right color
+                   and position, 0 pegs right color only); may be repeated
+  --depth|-d <n>   maximum number of guesses, situations included,
+                   at least 5 (default 8)
   --yaml|-y        print the tree as YAML
   --irving|-i      print the tree in the nested-bracket notation of Irving / Koyama & Lai
   --verify|-v      print only a summary (check of the tree)
@@ -35,7 +47,8 @@ enum Format {
 fn main() {
     // Read the command line.
     let args: Vec<String> = std::env::args().collect();
-    let mut depth_max = 6;
+    let mut depth_max = DEPTH_MAX_DEFAULT;
+    let mut situation_texts: Vec<String> = Vec::new(); // read after --char is known
     let mut format = Format::Table;
     let mut first = 'a';
     let mut out_file = String::new(); // empty: print to the screen
@@ -58,6 +71,13 @@ fn main() {
                 }
                 i += 1;
             }
+            "--situation" | "-s" => {
+                if value.is_empty() {
+                    usage();
+                }
+                situation_texts.push(value);
+                i += 1;
+            }
             "--char" | "-c" => {
                 if value.chars().count() != 1 {
                     usage();
@@ -77,15 +97,25 @@ fn main() {
         i += 1;
     }
 
-    // Search.
+    // Situations: the codes that are still possible.
     let start = Instant::now();
     let solver = Solver::new(depth_max);
-    let root = match solver.solve() {
-        Some(root) => root,
-        None => {
-            eprintln!("no solution");
-            std::process::exit(1);
+    let mut situations: Vec<Situation> = Vec::new();
+    for k in 0..situation_texts.len() {
+        match situation::parse(&situation_texts[k], first) {
+            Ok(situation) => situations.push(situation),
+            Err(message) => fail(&message),
         }
+    }
+    let candidates = match situation::candidates(&solver.evaluation, &situations, first) {
+        Ok(candidates) => candidates,
+        Err(message) => fail(&message),
+    };
+
+    // Search.
+    let root = match solver.solve_from(situations.len(), &candidates) {
+        Some(root) => root,
+        None => fail(&format!("no solution within {} guesses", depth_max)),
     };
 
     // Output.
@@ -95,7 +125,7 @@ fn main() {
         Format::Yaml => output::yaml(&root, first),
         Format::Irving => output::irving(&root, first),
         Format::Verify => {
-            let (e, summary) = verify::verify(&solver.evaluation, &root, depth_max);
+            let (e, summary) = verify::verify(&solver.evaluation, &root, &candidates, depth_max);
             errors = e;
             format!("{}\ntime={:.1}s\n", summary, start.elapsed().as_secs_f64())
         }
@@ -113,5 +143,13 @@ fn main() {
 
 fn usage() {
     eprintln!("{}", USAGE);
+    std::process::exit(1);
+}
+
+/// Prints the message and ends the program.
+/// (The return type `!` means: this function never returns. That is why
+/// it can stand in a `match` where a value is expected.)
+fn fail(message: &str) -> ! {
+    eprintln!("{}", message);
     std::process::exit(1);
 }

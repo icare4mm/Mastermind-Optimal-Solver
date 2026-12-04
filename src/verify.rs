@@ -4,22 +4,25 @@
 // Known optimal totals for 4 positions / 6 colors (Koyama & Lai 1993):
 //   max 5 guesses: total 5626, max 6 guesses: total 5625.
 
-use crate::CODES;
 use crate::evaluation::Evaluation;
 use crate::solution::{Child, Node};
 
-/// Plays all codes. Returns the number of codes the tree does not solve
-/// within `depth_max` guesses, and a summary line like the C version:
+/// Plays all `candidates` (all codes, or the codes left after some
+/// situations, see situation.rs). Returns the number of codes the tree does
+/// not solve within `depth_max` guesses, and a summary line like the C version:
 /// codes=1296 errors=0 total=5625 max=6 avg=4.3403 dist=1:1,2:8,...
-pub fn verify(evaluation: &Evaluation, root: &Node, depth_max: usize) -> (usize, String) {
+/// The guesses are counted from the start of the game, so the guesses of
+/// the situations are included.
+pub fn verify(evaluation: &Evaluation, root: &Node, candidates: &Vec<usize>, depth_max: usize) -> (usize, String) {
     let mut count = vec![0; depth_max + 1]; // count[g]: codes found with g guesses
     let mut total = 0;
     let mut errors = 0;
     let mut max = 0;
 
-    for secret in 0..CODES {
+    for i in 0..candidates.len() {
+        let secret = candidates[i];
         let mut node = root;
-        let mut guesses = 1;
+        let mut guesses = root.depth + 1; // root.depth guesses already played
         loop {
             if node.guess == secret {
                 break; // guessed it
@@ -56,10 +59,10 @@ pub fn verify(evaluation: &Evaluation, root: &Node, depth_max: usize) -> (usize,
         }
     }
 
-    let average = total as f64 / CODES as f64;
-    let mut line = format!("codes={} errors={} total={} max={} avg={:.4} dist=", CODES, errors, total, max, average);
-    for g in 1..=max {
-        if g > 1 {
+    let average = total as f64 / candidates.len() as f64;
+    let mut line = format!("codes={} errors={} total={} max={} avg={:.4} dist=", candidates.len(), errors, total, max, average);
+    for g in root.depth + 1..=max {
+        if g > root.depth + 1 {
             line.push(',');
         }
         line.push_str(&format!("{}:{}", g, count[g]));

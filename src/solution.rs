@@ -80,13 +80,31 @@ impl Solver {
         }
     }
 
-    /// Finds the best tree for all codes (C: enumerate(0, SCORE_INF, ...) in main).
-    pub fn solve(&self) -> Option<Node> {
-        let mut all = Vec::new();
-        for code in 0..CODES {
-            all.push(code);
+    /// Finds the best tree for the remaining `candidates` after `depth`
+    /// guesses already played (see situation.rs). Returns None if no tree
+    /// finds every candidate within depth_max guesses in total.
+    /// With depth 0 and all codes this is the full search
+    /// (C: enumerate(0, SCORE_INF, ...) in main).
+    pub fn solve_from(&self, depth: usize, candidates: &Vec<usize>) -> Option<Node> {
+        let n = candidates.len();
+        assert!(n > 0, "no candidates");
+        if n <= 2 {
+            // Guess the first candidate; if it is wrong, the second one is
+            // left. (Inside the search, enumcol handles this case.)
+            if depth + n > self.depth_max {
+                return None;
+            }
+            return self.enumperm(depth, SCORE_INF, candidates, candidates[0]);
         }
-        self.enumerate(0, SCORE_INF, &all)
+        // Too many candidates for the guesses left? enumerate expects
+        // that this was checked before (its assert!).
+        if depth >= self.depth_max - 1
+            || (depth >= self.depth_max - 2 && n > RESPONSES)
+            || (depth >= self.depth_max - 3 && n > RESPONSES * (RESPONSES - 1) + 1)
+        {
+            return None;
+        }
+        self.enumerate(depth, SCORE_INF, candidates)
     }
 
     /// Group sizes: how many candidates give each response to `guess`.
@@ -403,12 +421,73 @@ mod tests {
             (5, "codes=1296 errors=0 total=5626 max=5 avg=4.3410 dist=1:1,2:8,3:83,4:660,5:544"),
             (6, "codes=1296 errors=0 total=5625 max=6 avg=4.3403 dist=1:1,2:8,3:83,4:663,5:539,6:2"),
         ];
+        let mut all = Vec::new();
+        for code in 0..CODES {
+            all.push(code);
+        }
         for (depth_max, line) in expected {
             let solver = Solver::new(depth_max);
-            let root = solver.solve().expect("no solution");
-            let (errors, summary) = crate::verify::verify(&solver.evaluation, &root, depth_max);
+            let root = solver.solve_from(0, &all).expect("no solution");
+            let (errors, summary) = crate::verify::verify(&solver.evaluation, &root, &all, depth_max);
             assert_eq!(errors, 0);
             assert_eq!(summary, line);
         }
+    }
+
+    // Starting from a situation must give the same subtree as the full
+    // search: the subtrees of an optimal tree are optimal themselves.
+    #[test]
+    fn solve_from_situation_matches_subtree() {
+        let mut all = Vec::new();
+        for code in 0..CODES {
+            all.push(code);
+        }
+        let solver = Solver::new(6);
+        let root = solver.solve_from(0, &all).expect("no solution");
+        for response in 0..RESPONSES - 1 {
+            // the codes that give this response to the first guess
+            let mut group = Vec::new();
+            for code in 0..CODES {
+                if solver.evaluation.eval(root.guess, code) == response {
+                    group.push(code);
+                }
+            }
+            let from_situation = solver.solve_from(1, &group);
+            match &root.children[response] {
+                Child::Impossible => assert!(group.is_empty()),
+                Child::Leaf(code) => assert_eq!(group, vec![*code]),
+                Child::Subtree(subtree) => {
+                    let node = from_situation.expect("no tree from situation");
+                    assert_eq!(node.guess, subtree.guess, "response {}", response);
+                    assert_eq!(node.score, subtree.score, "response {}", response);
+                }
+            }
+        }
+    }
+
+    // Too few guesses left: no tree.
+    #[test]
+    fn solve_from_too_deep() {
+        let solver = Solver::new(5);
+        let evaluation = &solver.evaluation;
+        // after aaaa:00 bbbb:00 cccc:00 dddd:00 only e and f are left (16 codes)
+        let mut group = Vec::new();
+        for code in 0..CODES {
+            let colors = crate::evaluation::colors_of(code);
+            let mut only_e_f = true;
+            for position in 0..crate::POSITIONS {
+                if colors[position] < 4 {
+                    only_e_f = false;
+                }
+            }
+            if only_e_f {
+                group.push(code);
+            }
+        }
+        assert_eq!(group.len(), 16);
+        assert!(solver.solve_from(4, &group).is_none()); // 1 guess left
+        let tree = solver.solve_from(2, &group).expect("3 guesses are enough");
+        let (errors, _) = crate::verify::verify(evaluation, &tree, &group, 5);
+        assert_eq!(errors, 0);
     }
 }
