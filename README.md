@@ -7,7 +7,7 @@ This program computes a strategy for Mastermind (4 positions, 6 colors, colors m
 | 6 | 5625 | 4.3403 |
 | 5 | 5626 | 4.3410 |
 
-These are the optimal values found by Koyama & Lai (1993). The whole search takes about half a second on a 2023 Core i7 or 3 seconds on an Raspberry Pi 4.
+These are the optimal values found by Koyama & Lai (1993). The whole search takes about half a second on a 2023 Core i7 or 3 seconds on a Raspberry Pi 4.
 
 The program is a port of a C program by Arfst Ludwig ([arfst23/Mastermind](https://github.com/arfst23/Mastermind)). It was written to be **read and learned from**: it uses only simple Rust (structs, `Vec`, `for` loops, `enum` with `match`) and keeps the function names of the C version, so both can be compared side by side.
 
