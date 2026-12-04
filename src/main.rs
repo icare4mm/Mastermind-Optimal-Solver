@@ -3,6 +3,7 @@
 mod evaluation;
 mod interactive;
 mod output;
+mod server;
 mod situation;
 mod solution;
 mod symmetry;
@@ -32,6 +33,8 @@ const USAGE: &str = "Usage: mastermind-optimal-solver [options]
                    at least 5 (default 8)
   --interactive|-I enter situations while the program runs and analyse
                    the game (type 'help' there for the commands)
+  --serve          start the web server for the analysis in the browser
+  --port <n>       port of the web server (default 8080)
   --yaml|-y        print the tree as YAML
   --irving|-i      print the tree in the nested-bracket notation of Irving / Koyama & Lai
   --verify|-v      print only a summary (check of the tree)
@@ -54,6 +57,8 @@ fn main() {
     let mut situation_texts: Vec<String> = Vec::new(); // read after --char is known
     let mut format = Format::Table;
     let mut interactive_mode = false;
+    let mut serve = false;
+    let mut port: u16 = 8080;
     let mut first = 'a';
     let mut out_file = String::new(); // empty: print to the screen
     let mut i = 1;
@@ -69,6 +74,14 @@ fn main() {
             "--irving" | "-i" => format = Format::Irving,
             "--verify" | "-v" => format = Format::Verify,
             "--interactive" | "-I" => interactive_mode = true,
+            "--serve" => serve = true,
+            "--port" => {
+                match value.parse() {
+                    Ok(n) => port = n,
+                    Err(_) => usage(),
+                }
+                i += 1;
+            }
             "--depth" | "-d" => {
                 match value.parse() {
                     Ok(n) if n >= 5 => depth_max = n,
@@ -117,6 +130,10 @@ fn main() {
         Err(message) => fail(&message),
     };
 
+    if serve {
+        server::run(&solver, first, port);
+        return;
+    }
     if interactive_mode {
         interactive::run(&solver, situations, first);
         return;

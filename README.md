@@ -36,6 +36,8 @@ cargo run --release -- -s aabb:10 -s abcd:12
 | `--situation`, `-s <code:response>` | a guess already played, e.g. `aabb:10`: the guess `aabb` got 1 peg for right color and position and 0 pegs for right color only. May be repeated. The program checks that the situations fit together and computes the optimal tree for the codes that are left. |
 | `--depth`, `-d <n>` | maximum number of guesses, situations included, at least 5 (default 8; for the whole game 6, 7 and 8 give the same tree) |
 | `--interactive`, `-I` | analyse a game step by step, see below |
+| `--serve` | start the web server for the analysis (see below) |
+| `--port <n>` | port of the web server (default 8080) |
 | `--yaml`, `-y` | print the tree as YAML |
 | `--irving`, `-i` | print the tree in the bracket notation of Irving / Koyama & Lai |
 | `--verify`, `-v` | play all 1296 codes (or the codes left after the situations) through the tree and print only a summary |
@@ -65,6 +67,19 @@ rank guess  avg guesses  max  candidate  equivalent
 | `stats` | the best next guess and the summary of its tree |
 | `rank [n]` | the `n` best next guesses (default 20, `rank all` for all): expected number of guesses for the whole game, worst case, whether the guess can be the secret, and how many other codes are just as good by symmetry |
 | `help`, `quit` | list of commands, end |
+
+### Web server (REST)
+
+`cargo run --release -- --serve` starts a web server on `http://127.0.0.1:8080` (only this computer can connect). It offers the same analysis as `-I`. The server keeps no state: every request carries all situations in the parameter `s`, separated by commas. All answers are JSON; invalid or contradicting situations give status 400 and `{"error": "..."}`.
+
+| Request | Answer |
+|---|---|
+| `GET /api/state?s=aabb:10,abcd:12` | the situations, the number and the list of the codes that are still possible |
+| `GET /api/tree?s=aabb:10` | the optimal tree from here and its summary; every node has the guess, the guess number, the number of codes and one child per possible response (`"node"` or `"leaf"`) |
+| `GET /api/rank?s=aabb:10&n=20` | the best next guesses (`n=all` for all), as with `rank` in `-I` |
+
+Example: `/api/rank?s=aabb:10&n=1` gives
+`{"count":256,"ranking":[{"guess":"accd","average":4.5078,"max":6,"candidate":true,"equivalent":95}],"more":36}`
 
 ### Output formats
 
