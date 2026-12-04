@@ -35,11 +35,36 @@ cargo run --release -- -s aabb:10 -s abcd:12
 |---|---|
 | `--situation`, `-s <code:response>` | a guess already played, e.g. `aabb:10`: the guess `aabb` got 1 peg for right color and position and 0 pegs for right color only. May be repeated. The program checks that the situations fit together and computes the optimal tree for the codes that are left. |
 | `--depth`, `-d <n>` | maximum number of guesses, situations included, at least 5 (default 8; for the whole game 6, 7 and 8 give the same tree) |
+| `--interactive`, `-I` | analyse a game step by step, see below |
 | `--yaml`, `-y` | print the tree as YAML |
 | `--irving`, `-i` | print the tree in the bracket notation of Irving / Koyama & Lai |
 | `--verify`, `-v` | play all 1296 codes (or the codes left after the situations) through the tree and print only a summary |
 | `--char`, `-c <c>` | letter for the first color (default `a`; `1` gives digits as in the papers) |
 | `--out`, `-o <file>` | write the output to a file |
+
+### Interactive analysis
+
+`cargo run --release -- -I` starts a prompt that shows the situations so far and how many codes are left. Enter situations one by one and look at the game after each one:
+
+```
+[1296 codes] > aabb:10
+[aabb:10 256 codes] > rank 3
+rank guess  avg guesses  max  candidate  equivalent
+   1 accd       4.5078    6  yes                95
+   2 acdd       4.5273    5  yes                47
+   3 acde       4.5312    6  yes                95
+... 34 more (rank all)
+```
+
+| Command | Meaning |
+|---|---|
+| `aabb:10` | add a situation (rejected if it contradicts the ones before) |
+| `undo` | take back the last situation |
+| `list` | the codes that are still possible |
+| `tree` | the optimal tree from here, as a table |
+| `stats` | the best next guess and the summary of its tree |
+| `rank [n]` | the `n` best next guesses (default 20, `rank all` for all): expected number of guesses for the whole game, worst case, whether the guess can be the secret, and how many other codes are just as good by symmetry |
+| `help`, `quit` | list of commands, end |
 
 ### Output formats
 

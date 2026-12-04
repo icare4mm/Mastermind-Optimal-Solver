@@ -23,7 +23,7 @@ Use simple constructs: plain structs, `Vec`, fixed arrays, `for` loops over indi
 ## Build, run, test
 
 - `cargo run --release` – table of the tree (default depth 8 = `DEPTH_MAX_DEFAULT`, situations included; for the full game 6, 7, 8 give the same tree). Always use `--release` for the search; the debug build is ~20× slower.
-- `cargo run --release -- -v` – summary line; `-d 5` max 5 guesses; `-s aabb:10` situation (guess:pegs X,O; repeatable); `-y` YAML; `-i` bracket notation of Irving / Koyama & Lai; `-c <c>` first color letter (`1` gives digits); `-o <file>` output file.
+- `cargo run --release -- -v` – summary line; `-d 5` max 5 guesses; `-s aabb:10` situation (guess:pegs X,O; repeatable); `-I` interactive analysis (commands: situation, undo, list, tree, stats, rank [n|all], help, quit); `-y` YAML; `-i` bracket notation of Irving / Koyama & Lai; `-c <c>` first color letter (`1` gives digits); `-o <file>` output file.
 - `cargo test --release` – all tests (~1 s; debug ~15 s). `solution::tests::same_result_as_c_version` is the regression test: it must give exactly
   - depth 5: `codes=1296 errors=0 total=5626 max=5 avg=4.3410 dist=1:1,2:8,3:83,4:660,5:544`
   - depth 6: `codes=1296 errors=0 total=5625 max=6 avg=4.3403 dist=1:1,2:8,3:83,4:663,5:539,6:2`
@@ -35,9 +35,10 @@ Use simple constructs: plain structs, `Vec`, fixed arrays, `for` loops over indi
 - `main.rs`: constants (`POSITIONS`, `COLORS`, `CODES` = 1296, `RESPONSES` = 14), command line, `enum Format`.
 - `evaluation.rs`: `Evaluation` – full 1296×1296 response table (C stores half); `colors_of`/`code_of` convert between code number and colors (base 6, first position most significant); `response_number`/`pegs_of` convert between response index and (X, O) pegs.
 - `symmetry.rs`: `Symmetries` – 24 position × 720 color permutations, `apply(s, code)` with `s = position + 24 * color` (same numbering as C).
-- `solution.rs`: `Node`, `enum Child { Impossible, Leaf(code), Subtree(Node) }` (replaces the C `Row` encoding and node pool), `Solver` with `solve_from(depth, candidates)` (entry point, also for the full game with depth 0; handles n ≤ 2 and the depth check that `enumerate` asserts) → `enumerate` → `enumperm` → `enumcol`, `make_bound`. `None` replaces C's `SOLUTIONS`. Criteria compared as tuple `(score, max, convex, rows)`.
+- `solution.rs`: `Node`, `enum Child { Impossible, Leaf(code), Subtree(Node) }` (replaces the C `Row` encoding and node pool), `Solver` with `solve_from(depth, candidates)` (entry point, also for the full game with depth 0; handles n ≤ 2 and the depth check that `enumerate` asserts) → `enumerate` → `enumperm` → `enumcol`, `make_bound`. `rank(depth, candidates)` gives (score, max, guess, class size) for every next guess, one per symmetry class (`keeping_symmetries`, `too_deep` are shared with `enumerate`). `None` replaces C's `SOLUTIONS`. Criteria compared as tuple `(score, max, convex, rows)`.
 - `verify.rs`: plays the candidates through the tree (guesses counted from game start), returns `(errors, summary line)`.
 - `situation.rs` (new, no C counterpart): `Situation { guess, response }`, `parse("aabb:10")`, `candidates()` filters codes and reports the first contradicting situation. Notation `10` = 1 X, 0 O (user prefers it over `X---`).
+- `interactive.rs` (new): `run` reads commands from stdin; recomputes candidates after every command (server will be stateless the same way).
 - `output.rs`: `table`, `yaml`, `irving`, each returns a `String`.
 
 Response order (index of `children`): `---- O--- OO-- OOO- OOOO X--- XO-- XOO- XOOO XX-- XXO- XXOO XXX- XXXX`; `X` = right color and position, index 13 = the guess was the secret.
