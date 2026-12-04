@@ -7,7 +7,7 @@ This program computes a strategy for Mastermind (4 positions, 6 colors, colors m
 | 6 | 5625 | 4.3403 |
 | 5 | 5626 | 4.3410 |
 
-These are the optimal values found by Koyama & Lai (1993). The whole search takes about half a second.
+These are the optimal values found by Koyama & Lai (1993). The whole search takes about half a second on a 2023 Core i7 or 3 seconds on an Rasperry Pi 4.
 
 The program is a port of a C program by Arfst Ludwig ([arfst23/Mastermind](https://github.com/arfst23/Mastermind)). It was written to be **read and learned from**: it uses only simple Rust (structs, `Vec`, `for` loops, `enum` with `match`) and keeps the function names of the C version, so both can be compared side by side.
 
@@ -28,14 +28,16 @@ Options go after `--`, so that `cargo` passes them on to the program:
 ```
 cargo run --release -- --verify
 cargo run --release -- --depth 5 --yaml --out tree.yml
+cargo run --release -- -s aabb:10 -s abcd:12
 ```
 
 | Option | Meaning |
 |---|---|
-| `--depth`, `-d <n>` | maximum number of guesses, at least 5 (default 6) |
+| `--situation`, `-s <code:response>` | a guess already played, e.g. `aabb:10`: the guess `aabb` got 1 peg for right color and position and 0 pegs for right color only. May be repeated. The program checks that the situations fit together and computes the optimal tree for the codes that are left. |
+| `--depth`, `-d <n>` | maximum number of guesses, situations included, at least 5 (default 8; for the whole game 6, 7 and 8 give the same tree) |
 | `--yaml`, `-y` | print the tree as YAML |
 | `--irving`, `-i` | print the tree in the bracket notation of Irving / Koyama & Lai |
-| `--verify`, `-v` | play all 1296 codes through the tree and print only a summary |
+| `--verify`, `-v` | play all 1296 codes (or the codes left after the situations) through the tree and print only a summary |
 | `--char`, `-c <c>` | letter for the first color (default `a`; `1` gives digits as in the papers) |
 | `--out`, `-o <file>` | write the output to a file |
 

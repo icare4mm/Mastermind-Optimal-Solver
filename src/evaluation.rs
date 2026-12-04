@@ -98,6 +98,16 @@ fn compute_response(guess: usize, secret: usize) -> usize {
     }
 
     // 3. Number of the response (see the list at the top of the file).
+    match response_number(exact, color_only) {
+        Some(response) => response,
+        None => panic!("impossible response: {} X, {} O", exact, color_only),
+    }
+}
+
+/// Number of the response with `exact` pegs 'X' and `color_only` pegs 'O'
+/// (see the list at the top of the file). None if no secret can give
+/// this response, e.g. 3 X and 1 O. (No C function: C has it inline.)
+pub fn response_number(exact: usize, color_only: usize) -> Option<usize> {
     let response = match (exact, color_only) {
         (0, 0) => 0,
         (0, 1) => 1,
@@ -113,10 +123,23 @@ fn compute_response(guess: usize, secret: usize) -> usize {
         (2, 2) => 11,
         (3, 0) => 12,
         (4, 0) => 13,
-        _ => panic!("impossible response: {} X, {} O", exact, color_only),
+        _ => return None,
     };
     assert!(response < RESPONSES);
-    response
+    Some(response)
+}
+
+/// The opposite of `response_number`: (pegs 'X', pegs 'O') of a response.
+/// Example: 6 (XO--) -> (1, 1)
+pub fn pegs_of(response: usize) -> (usize, usize) {
+    for exact in 0..=POSITIONS {
+        for color_only in 0..=POSITIONS {
+            if response_number(exact, color_only) == Some(response) {
+                return (exact, color_only);
+            }
+        }
+    }
+    panic!("no response number {}", response);
 }
 
 // Tests: run with `cargo test`.
@@ -149,6 +172,17 @@ mod tests {
         assert_eq!(evaluation.eval(code("aabb"), code("aaaa")), 9); // XX--
         assert_eq!(evaluation.eval(code("abcd"), code("abdc")), 11); // XXOO
         assert_eq!(evaluation.eval(code("aaab"), code("abcc")), 6); // XO--
+    }
+
+    #[test]
+    fn response_numbers_and_pegs() {
+        assert_eq!(response_number(2, 1), Some(10)); // XXO-
+        assert_eq!(response_number(3, 1), None); // impossible
+        assert_eq!(response_number(0, 5), None);
+        for response in 0..RESPONSES {
+            let (exact, color_only) = pegs_of(response);
+            assert_eq!(response_number(exact, color_only), Some(response));
+        }
     }
 
     #[test]
