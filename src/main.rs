@@ -1,6 +1,7 @@
 // Mastermind solver (4 positions, 6 colors) - Rust port of the C version.
 
 mod evaluation;
+mod interactive;
 mod output;
 mod situation;
 mod solution;
@@ -29,6 +30,8 @@ const USAGE: &str = "Usage: mastermind-optimal-solver [options]
                    and position, 0 pegs right color only); may be repeated
   --depth|-d <n>   maximum number of guesses, situations included,
                    at least 5 (default 8)
+  --interactive|-I enter situations while the program runs and analyse
+                   the game (type 'help' there for the commands)
   --yaml|-y        print the tree as YAML
   --irving|-i      print the tree in the nested-bracket notation of Irving / Koyama & Lai
   --verify|-v      print only a summary (check of the tree)
@@ -50,6 +53,7 @@ fn main() {
     let mut depth_max = DEPTH_MAX_DEFAULT;
     let mut situation_texts: Vec<String> = Vec::new(); // read after --char is known
     let mut format = Format::Table;
+    let mut interactive_mode = false;
     let mut first = 'a';
     let mut out_file = String::new(); // empty: print to the screen
     let mut i = 1;
@@ -64,6 +68,7 @@ fn main() {
             "--yaml" | "-y" => format = Format::Yaml,
             "--irving" | "-i" => format = Format::Irving,
             "--verify" | "-v" => format = Format::Verify,
+            "--interactive" | "-I" => interactive_mode = true,
             "--depth" | "-d" => {
                 match value.parse() {
                     Ok(n) if n >= 5 => depth_max = n,
@@ -111,6 +116,11 @@ fn main() {
         Ok(candidates) => candidates,
         Err(message) => fail(&message),
     };
+
+    if interactive_mode {
+        interactive::run(&solver, situations, first);
+        return;
+    }
 
     // Search.
     let root = match solver.solve_from(situations.len(), &candidates) {

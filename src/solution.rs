@@ -66,7 +66,7 @@ pub struct Solver {
     pub evaluation: Evaluation,
     symmetries: Symmetries,
     bound: Vec<usize>,
-    depth_max: usize, // maximum number of guesses (C: DEPTH_MAX)
+    pub depth_max: usize, // maximum number of guesses (C: DEPTH_MAX)
 }
 
 impl Solver {
@@ -107,6 +107,93 @@ impl Solver {
         self.enumerate(depth, SCORE_INF, candidates)
     }
 
+    /// Ranking of all possible next guesses after `depth` guesses played:
+    /// for each guess the best tree that starts with it.
+    /// Returns a list of (score, max, guess, codes), best first:
+    ///   score  sum over the candidates of the 0-based depth at which
+    ///          they are found (as in Node; smaller is better),
+    ///   max    worst case (0-based depth of the deepest code),
+    ///   guess  the guess (the smallest code of its class, see below),
+    ///   codes  how many codes are equivalent to this guess by a symmetry
+    ///          of the candidates: they are equally good and not listed.
+    /// Guesses that give no information or cannot find all candidates
+    /// within depth_max guesses are left out.
+    /// (New in the Rust version.)
+    pub fn rank(&self, depth: usize, candidates: &Vec<usize>) -> Vec<(usize, usize, usize, usize)> {
+        let n = candidates.len();
+        let mut ranking = Vec::new();
+        if depth >= self.depth_max || (depth == self.depth_max - 1 && n > 1) {
+            return ranking; // no guess left, or only one but more codes
+        }
+
+        let mut is_candidate = vec![false; CODES];
+        for i in 0..n {
+            is_candidate[candidates[i]] = true;
+        }
+        let keeping = self.keeping_symmetries(candidates, &is_candidate);
+
+        let mut skip = vec![false; CODES]; // true: equivalent to a smaller guess
+        for guess in 0..CODES {
+            if skip[guess] {
+                continue;
+            }
+            // The class of this guess: all codes a symmetry maps it to.
+            let mut in_class = vec![false; CODES];
+            in_class[guess] = true;
+            let mut codes = 1;
+            for k in 0..keeping.len() {
+                let image = self.symmetries.apply(keeping[k], guess);
+                if !in_class[image] {
+                    in_class[image] = true;
+                    codes += 1;
+                    skip[image] = true;
+                }
+            }
+
+            let max = largest(&self.group_sizes(guess, candidates));
+            if (max == n && !is_candidate[guess]) || self.too_deep(depth, max) {
+                continue; // no information, or cannot finish in time
+            }
+            match self.enumperm(depth, SCORE_INF, candidates, guess) {
+                Some(node) => ranking.push((node.score, node.max, guess, codes)),
+                None => {} // no tree within depth_max
+            }
+        }
+        ranking.sort();
+        ranking
+    }
+
+    /// The symmetries that map the set of candidates onto itself
+    /// (symmetry 0, the identity, is left out). Guesses that such a
+    /// symmetry maps onto each other give equally good trees.
+    /// `is_candidate[code]` tells if `code` is one of the candidates.
+    fn keeping_symmetries(&self, candidates: &Vec<usize>, is_candidate: &Vec<bool>) -> Vec<usize> {
+        let mut keeping = Vec::new();
+        for s in 1..SYMMETRIES {
+            let mut keeps = true;
+            for i in 0..candidates.len() {
+                if !is_candidate[self.symmetries.apply(s, candidates[i])] {
+                    keeps = false;
+                    break;
+                }
+            }
+            if keeps {
+                keeping.push(s);
+            }
+        }
+        keeping
+    }
+
+    /// Is a guess at `depth` whose largest group has `max` codes too late,
+    /// i.e. can the codes of that group not all be found within depth_max
+    /// guesses? (Best case: 1 code is found with the next guess, 13 more
+    /// with the one after, 13*13 more with the one after that.)
+    fn too_deep(&self, depth: usize, max: usize) -> bool {
+        (depth >= self.depth_max - 2 && max > 1)
+            || (depth >= self.depth_max - 3 && max > RESPONSES)
+            || (depth >= self.depth_max - 4 && max > RESPONSES * (RESPONSES - 1) + 1)
+    }
+
     /// Group sizes: how many candidates give each response to `guess`.
     fn group_sizes(&self, guess: usize, candidates: &Vec<usize>) -> [usize; RESPONSES] {
         let mut sizes = [0; RESPONSES];
@@ -145,21 +232,8 @@ impl Solver {
             is_candidate[candidates[i]] = true;
         }
 
-        // 3. Find the symmetries that map the set of candidates onto itself
-        //    (symmetry 0, the identity, is left out).
-        let mut keeping = Vec::new();
-        for s in 1..SYMMETRIES {
-            let mut keeps = true;
-            for i in 0..n {
-                if !is_candidate[self.symmetries.apply(s, candidates[i])] {
-                    keeps = false;
-                    break;
-                }
-            }
-            if keeps {
-                keeping.push(s);
-            }
-        }
+        // 3. Find the symmetries that map the set of candidates onto itself.
+        let keeping = self.keeping_symmetries(candidates, &is_candidate);
 
         // 4. Collect the guesses worth trying, with an estimated score.
         //    Candidates first, then all other codes (in ascending order).
@@ -188,12 +262,8 @@ impl Solver {
 
             let sizes = self.group_sizes(guess, candidates);
             let max = largest(&sizes);
-            if max == n // no information gain
-                || (depth >= self.depth_max - 2 && max > 1)
-                || (depth >= self.depth_max - 3 && max > RESPONSES)
-                || (depth >= self.depth_max - 4 && max > RESPONSES * (RESPONSES - 1) + 1)
-            {
-                continue; // cannot finish within depth_max guesses
+            if max == n || self.too_deep(depth, max) {
+                continue; // no information gain, or cannot finish in time
             }
 
             if max == 1 {
@@ -463,6 +533,44 @@ mod tests {
                 }
             }
         }
+    }
+
+    // First guesses: 5 classes (aaaa, aaab, aabb, aabc, abcd),
+    // the best is aabc with the optimal total 5625 (Koyama & Lai 1993).
+    #[test]
+    fn rank_first_guesses() {
+        let mut all = Vec::new();
+        for code in 0..CODES {
+            all.push(code);
+        }
+        let solver = Solver::new(6);
+        let ranking = solver.rank(0, &all);
+        assert_eq!(ranking.len(), 5);
+        let mut codes = 0;
+        for i in 0..ranking.len() {
+            codes += ranking[i].3;
+        }
+        assert_eq!(codes, CODES);
+        let (score, _, guess, _) = ranking[0];
+        assert_eq!(crate::output::code_text(guess, 'a'), "aabc");
+        assert_eq!(score + CODES, 5625); // score counts from 0, guesses from 1
+    }
+
+    // The best entry of the ranking is the tree of solve_from.
+    #[test]
+    fn rank_agrees_with_solve_from() {
+        let solver = Solver::new(8);
+        let mut group = Vec::new(); // situation aabb:10
+        let aabb = crate::evaluation::code_of([0, 0, 1, 1]);
+        for code in 0..CODES {
+            if solver.evaluation.eval(aabb, code) == 5 {
+                group.push(code);
+            }
+        }
+        let ranking = solver.rank(1, &group);
+        let tree = solver.solve_from(1, &group).expect("no tree");
+        assert_eq!(ranking[0].0, tree.score);
+        assert_eq!(ranking[0].1, tree.max);
     }
 
     // Too few guesses left: no tree.
