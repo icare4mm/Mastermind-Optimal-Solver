@@ -1,0 +1,75 @@
+/* Simple layout for the Mastermind analysis page. */
+
+body {
+  font-family: sans-serif;
+  max-width: 60em;
+  margin: 1em auto;
+  padding: 0 1em;
+}
+
+code, .code, table, input {
+  font-family: monospace;
+}
+
+.hint {
+  color: #555;
+}
+
+section {
+  border-top: 1px solid #ccc;
+  margin-top: 1em;
+}
+
+#message {
+  color: #b00;          /* error messages in red */
+}
+
+#status {
+  font-weight: bold;
+}
+
+/* list of codes */
+.codes {
+  line-height: 1.6;
+  word-spacing: 0.5em;
+}
+
+/* ranking */
+table {
+  border-collapse: collapse;
+}
+th, td {
+  padding: 0.2em 0.8em;
+  text-align: right;
+  border-bottom: 1px solid #eee;
+}
+td.code {
+  text-align: left;
+}
+td.code a {
+  cursor: pointer;
+}
+
+/* tree: one <details> per node, the browser opens and closes them */
+.tree ul {
+  list-style: none;
+  margin: 0;
+  padding-left: 1.5em;
+  border-left: 1px dotted #aaa;
+}
+.tree summary {
+  cursor: pointer;
+}
+.response {
+  display: inline-block;
+  width: 2em;
+  font-family: monospace;
+  color: #06c;
+}
+.follow {
+  font-size: smaller;
+  margin-left: 0.5em;
+}
+.found {
+  color: #080;
+}

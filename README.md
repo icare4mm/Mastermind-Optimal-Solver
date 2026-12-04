@@ -68,9 +68,13 @@ rank guess  avg guesses  max  candidate  equivalent
 | `rank [n]` | the `n` best next guesses (default 20, `rank all` for all): expected number of guesses for the whole game, worst case, whether the guess can be the secret, and how many other codes are just as good by symmetry |
 | `help`, `quit` | list of commands, end |
 
-### Web server (REST)
+### Web page and REST server
 
-`cargo run --release -- --serve` starts a web server on `http://127.0.0.1:8080` (only this computer can connect). It offers the same analysis as `-I`. The server keeps no state: every request carries all situations in the parameter `s`, separated by commas. All answers are JSON; invalid or contradicting situations give status 400 and `{"error": "..."}`.
+`cargo run --release -- --serve` starts a web server on `http://127.0.0.1:8080` (only this computer can connect). Open this address in the browser to get the analysis page: enter situations, then show the codes that are left, the ranking of the next guesses (click a guess to take it over) or the optimal tree (click a node to open it; "follow" takes the situations of a branch over). The situations are kept in the address, e.g. `http://127.0.0.1:8080/#s=aabb:10,abcd:12`, so a bookmark keeps them.
+
+The page is plain HTML, CSS and JavaScript in the folder `web/`. The files are compiled into the program (`include_str!`), so after changing them the server must be built and started again.
+
+The page uses the REST interface of the server, which offers the same analysis as `-I`. The server keeps no state: every request carries all situations in the parameter `s`, separated by commas. All answers are JSON; invalid or contradicting situations give status 400 and `{"error": "..."}`.
 
 | Request | Answer |
 |---|---|

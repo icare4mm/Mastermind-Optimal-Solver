@@ -1,6 +1,9 @@
 // REST server (option --serve): the analysis of interactive.rs over HTTP,
 // for the web page. New in the Rust version.
 //
+// The server delivers the web page (web/index.html, style.css, app.js)
+// at http://127.0.0.1:8080/ and answers the requests of the page:
+//
 // The server keeps no state: every request carries all situations in the
 // parameter s, separated by commas, e.g.
 //   GET /api/state?s=aabb:10,abcd:12   the codes that are still possible
@@ -20,6 +23,13 @@ use crate::solution::{Child, Node, Solver};
 use crate::verify::verify;
 use crate::RESPONSES;
 use std::time::Instant;
+
+// The web page (folder web/). include_str! copies the files into the
+// program when it is compiled: the program needs no other files to run.
+// After a change in web/ the server must be compiled and started again.
+const INDEX_HTML: &str = include_str!("../web/index.html");
+const STYLE_CSS: &str = include_str!("../web/style.css");
+const APP_JS: &str = include_str!("../web/app.js");
 
 const HELP: &str = "Mastermind analysis server. Endpoints:
   /api/state?s=aabb:10,abcd:12   the codes that are still possible
@@ -85,8 +95,13 @@ fn handle(solver: &Solver, first: char, url: &str) -> Answer {
     let situations_text = parameter(query, "s");
     let count_text = parameter(query, "n");
 
-    if path == "/" {
-        return Answer { status: 200, content_type: "text/plain; charset=utf-8".to_string(), body: HELP.to_string() };
+    // The files of the web page, and a short help.
+    match path {
+        "/" => return file_answer("text/html; charset=utf-8", INDEX_HTML),
+        "/style.css" => return file_answer("text/css; charset=utf-8", STYLE_CSS),
+        "/app.js" => return file_answer("text/javascript; charset=utf-8", APP_JS),
+        "/api" => return file_answer("text/plain; charset=utf-8", HELP),
+        _ => {}
     }
     if path != "/api/state" && path != "/api/tree" && path != "/api/rank" {
         return error_answer(404, &format!("unknown path {}", path));
@@ -131,6 +146,11 @@ fn handle(solver: &Solver, first: char, url: &str) -> Answer {
         }
     };
     Answer { status: 200, content_type: "application/json".to_string(), body }
+}
+
+/// A fixed text, e.g. a file of the web page.
+fn file_answer(content_type: &str, text: &str) -> Answer {
+    Answer { status: 200, content_type: content_type.to_string(), body: text.to_string() }
 }
 
 /// An error answer: {"error": "message"}.
@@ -372,5 +392,8 @@ mod tests {
         assert_eq!(handle(&solver, 'a', "/api/state?s=aabb:00,cdef:00").status, 400);
         assert_eq!(handle(&solver, 'a', "/api/state?s=abcd:31").status, 400);
         assert_eq!(handle(&solver, 'a', "/nothing").status, 404);
+        let page = handle(&solver, 'a', "/");
+        assert!(page.body.contains("<title>Mastermind analysis</title>"));
+        assert!(handle(&solver, 'a', "/app.js").content_type.starts_with("text/javascript"));
     }
 }

@@ -39,7 +39,8 @@ Use simple constructs: plain structs, `Vec`, fixed arrays, `for` loops over indi
 - `verify.rs`: plays the candidates through the tree (guesses counted from game start), returns `(errors, summary line)`.
 - `situation.rs` (new, no C counterpart): `Situation { guess, response }`, `parse("aabb:10")`, `candidates()` filters codes and reports the first contradicting situation. Notation `10` = 1 X, 0 O (user prefers it over `X---`).
 - `interactive.rs` (new): `run` reads commands from stdin; recomputes candidates after every command (server will be stateless the same way).
-- `server.rs` (new): REST server with `tiny_http` (only dependency), bound to 127.0.0.1, stateless (`s=aabb:10,abcd:12` on every request), GET `/api/state`, `/api/tree`, `/api/rank`; JSON built by hand with `format!` (no serde, for didactics); `handle(solver, first, url)` is testable without a network.
+- `server.rs` (new): delivers the web page `web/` (index.html, style.css, app.js; compiled in with `include_str!`, `/api` gives a text help) and the REST interface, with `tiny_http` (only dependency), bound to 127.0.0.1, stateless (`s=aabb:10,abcd:12` on every request), GET `/api/state`, `/api/tree`, `/api/rank`; JSON built by hand with `format!` (no serde, for didactics); `handle(solver, first, url)` is testable without a network.
+- `web/app.js`: plain JS (functions, `async`/`await` fetch, DOM via `createElement`/`textContent`, no framework); situations kept in `location.hash`; tree as nested `<details>`, "follow" link sets the path as situations.
 - `output.rs`: `table`, `yaml`, `irving`, each returns a `String`.
 
 Response order (index of `children`): `---- O--- OO-- OOO- OOOO X--- XO-- XOO- XOOO XX-- XXO- XXOO XXX- XXXX`; `X` = right color and position, index 13 = the guess was the secret.
