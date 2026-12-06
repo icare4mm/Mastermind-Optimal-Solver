@@ -1,8 +1,9 @@
 // REST server (option --serve): the analysis of interactive.rs over HTTP,
 // for the web page. New in the Rust version.
 //
-// The server delivers the web page (web/index.html, style.css, app.js)
-// at http://127.0.0.1:8080/ and answers the requests of the page:
+// The server delivers the web page (web/index.html, style.css, app.js,
+// favicon.svg) at http://127.0.0.1:8080/ and answers the requests of the
+// page:
 //
 // The server keeps no state: every request carries all situations in the
 // parameter s, separated by commas, e.g.
@@ -37,6 +38,7 @@ use std::time::Instant;
 const INDEX_HTML: &str = include_str!("../web/index.html");
 const STYLE_CSS: &str = include_str!("../web/style.css");
 const APP_JS: &str = include_str!("../web/app.js");
+const FAVICON_SVG: &str = include_str!("../web/favicon.svg");
 
 const HELP: &str = "Mastermind analysis server. Endpoints:
   /api/state?s=aabb:10,abcd:12   the codes that are still possible
@@ -145,6 +147,7 @@ fn handle(solver: &Solver, first: char, url: &str, cache: &mut HashMap<String, A
         "/" => return file_answer("text/html; charset=utf-8", INDEX_HTML),
         "/style.css" => return file_answer("text/css; charset=utf-8", STYLE_CSS),
         "/app.js" => return file_answer("text/javascript; charset=utf-8", APP_JS),
+        "/favicon.svg" => return file_answer("image/svg+xml", FAVICON_SVG),
         "/api" => return file_answer("text/plain; charset=utf-8", HELP),
         _ => {}
     }
@@ -495,6 +498,9 @@ mod tests {
         let page = handle(&solver, 'a', "/", &mut cache);
         assert!(page.body.contains("<title>Mastermind analysis</title>"));
         assert!(handle(&solver, 'a', "/app.js", &mut cache).content_type.starts_with("text/javascript"));
+        let icon = handle(&solver, 'a', "/favicon.svg", &mut cache);
+        assert_eq!(icon.content_type, "image/svg+xml");
+        assert!(icon.body.starts_with("<svg"));
         let long = format!("/api/state?s={}", "a".repeat(URL_MAX));
         assert_eq!(handle(&solver, 'a', &long, &mut cache).status, 400);
     }
