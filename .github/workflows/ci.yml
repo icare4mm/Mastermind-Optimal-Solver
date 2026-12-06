@@ -1,0 +1,21 @@
+# GitHub Actions: run all tests on every push and pull request.
+# The result appears next to each commit on GitHub (green check / red cross).
+
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run the tests
+        run: cargo test --release

@@ -30,3 +30,5 @@ rustc-ice-*.txt
 
 # Output files of the program
 *.yml
+# ... but not the GitHub Actions workflows
+!.github/workflows/*.yml
