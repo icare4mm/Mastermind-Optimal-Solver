@@ -14,6 +14,12 @@
 //
 // The JSON text is built by hand with format!, so you can see exactly
 // what is sent. (Larger programs use the library serde_json for this.)
+//
+// Cache: the same situations always give the same tree and ranking. The
+// server keeps the answers of /api/tree and /api/rank, so a second request
+// for the same situations is answered at once. This matters on a slow
+// computer (Raspberry Pi). The answers for the start of the game are
+// computed when the server starts.
 
 use crate::evaluation::pegs_of;
 use crate::output::code_text;
@@ -22,6 +28,7 @@ use crate::situation::{Situation, situation_text};
 use crate::solution::{Child, Node, Solver};
 use crate::verify::verify;
 use crate::RESPONSES;
+use std::collections::HashMap;
 use std::time::Instant;
 
 // The web page (folder web/). include_str! copies the files into the
@@ -37,8 +44,19 @@ const HELP: &str = "Mastermind analysis server. Endpoints:
   /api/rank?s=aabb:10&n=20       the best next guesses (n=all for all)
 ";
 
+/// Most answers kept in the cache. When it is full, it is emptied (simple,
+/// and limits the memory: a tree from the start of the game has 85 KB,
+/// most answers are much smaller).
+const CACHE_MAX: usize = 500;
+
+/// Longest URL accepted (8 situations need about 100 characters).
+const URL_MAX: usize = 1000;
+
 /// An answer: HTTP status code (200 = OK, 400 = bad request,
 /// 404 = not found), content type and text.
+/// `#[derive(Clone)]` lets Rust write the function clone() that copies an
+/// answer: the cache keeps one copy, the other one is sent.
+#[derive(Clone)]
 struct Answer {
     status: u16,
     content_type: String,
@@ -56,6 +74,21 @@ pub fn run(solver: &Solver, first: char, port: u16) {
             std::process::exit(1);
         }
     };
+
+    // The cache: URL in a fixed notation (see cache_key) -> answer.
+    // A HashMap finds the answer for a key quickly, without searching
+    // all entries.
+    let mut cache: HashMap<String, Answer> = HashMap::new();
+
+    // Fill the cache with the answers for the start of the game, the
+    // requests the page sends most often (rank: as the page asks for it).
+    println!("Computing the answers for the start of the game ...");
+    let start = Instant::now();
+    handle(solver, first, "/api/tree?s=", &mut cache);
+    handle(solver, first, "/api/rank?s=&n=20", &mut cache);
+    handle(solver, first, "/api/rank?s=&n=all", &mut cache);
+    println!("... done ({:.1}s)", start.elapsed().as_secs_f64());
+
     println!("Server running: open http://{} in the browser (stop with Ctrl+C)", address);
 
     // Wait for requests and answer them one after the other.
@@ -65,12 +98,19 @@ pub fn run(solver: &Solver, first: char, port: u16) {
         let start = Instant::now();
         let url = request.url().to_string();
         let answer = if *request.method() == tiny_http::Method::Get {
-            handle(solver, first, &url)
+            handle(solver, first, &url, &mut cache)
         } else {
             error_answer(405, "only GET is supported")
         };
         // One line per request in the terminal, to see what happens.
-        println!("GET {} -> {} ({:.1}s)", url, answer.status, start.elapsed().as_secs_f64());
+        // (A time of 0.0s for a tree or ranking means: from the cache.)
+        println!(
+            "GET {} -> {} ({:.1}s, cache {})",
+            url,
+            answer.status,
+            start.elapsed().as_secs_f64(),
+            cache.len()
+        );
 
         let header = tiny_http::Header::from_bytes("Content-Type", answer.content_type).unwrap();
         let response = tiny_http::Response::from_string(answer.body)
@@ -83,8 +123,13 @@ pub fn run(solver: &Solver, first: char, port: u16) {
 }
 
 /// Answers one request. `url` is the path with the parameters,
-/// e.g. "/api/tree?s=aabb:10".
-fn handle(solver: &Solver, first: char, url: &str) -> Answer {
+/// e.g. "/api/tree?s=aabb:10". Answers of /api/tree and /api/rank are
+/// taken from `cache` or stored there.
+fn handle(solver: &Solver, first: char, url: &str, cache: &mut HashMap<String, Answer>) -> Answer {
+    if url.len() > URL_MAX {
+        return error_answer(400, "the request is too long");
+    }
+
     // Split the url into the path and the parameters.
     let mut path = url;
     let mut query = "";
@@ -117,34 +162,88 @@ fn handle(solver: &Solver, first: char, url: &str) -> Answer {
         Err(message) => return error_answer(400, &message),
     };
 
-    let body = match path {
-        "/api/state" => state_json(&situations, &candidates, first),
-        "/api/tree" => match solver.solve_from(situations.len(), &candidates) {
+    // The state is quick to compute: no cache.
+    if path == "/api/state" {
+        return json_answer(state_json(&situations, &candidates, first));
+    }
+
+    // Tree and ranking: from the cache if they were computed before.
+    let key = cache_key(path, &situations, &count_text, first);
+    if let Some(answer) = cache.get(&key) {
+        return answer.clone();
+    }
+    let answer = compute(solver, first, path, &situations, &candidates, &count_text);
+    if answer.status == 200 {
+        if cache.len() >= CACHE_MAX {
+            cache.clear();
+        }
+        cache.insert(key, answer.clone());
+    }
+    answer
+}
+
+/// The key of an answer in the cache: the path and the parameters in a
+/// fixed notation, e.g. "/api/rank?s=aabb:10,abcd:12&n=20". So
+/// "s=aabb:10, abcd:12" and "s=aabb%3A10,abcd:12" find the same answer.
+fn cache_key(path: &str, situations: &Vec<Situation>, count_text: &str, first: char) -> String {
+    let mut key = format!("{}?s=", path);
+    for i in 0..situations.len() {
+        if i > 0 {
+            key.push(',');
+        }
+        key.push_str(&situation_text(&situations[i], first));
+    }
+    if path == "/api/rank" {
+        key.push_str(&format!("&n={}", count_text));
+    }
+    key
+}
+
+/// Computes the tree (path "/api/tree") or the ranking ("/api/rank").
+/// This is the part that takes time.
+fn compute(
+    solver: &Solver,
+    first: char,
+    path: &str,
+    situations: &Vec<Situation>,
+    candidates: &Vec<usize>,
+    count_text: &str,
+) -> Answer {
+    if path == "/api/tree" {
+        match solver.solve_from(situations.len(), candidates) {
             Some(root) => {
-                let (_, summary) = verify(&solver.evaluation, &root, &candidates, solver.depth_max);
+                let (_, summary) = verify(&solver.evaluation, &root, candidates, solver.depth_max);
                 let mut tree = String::new();
                 node_json(&root, first, &mut tree);
-                format!("{{\"count\":{},\"summary\":{},\"tree\":{}}}", candidates.len(), json_string(&summary), tree)
+                json_answer(format!(
+                    "{{\"count\":{},\"summary\":{},\"tree\":{}}}",
+                    candidates.len(),
+                    json_string(&summary),
+                    tree
+                ))
             }
             None => {
                 let message = format!("no tree finds all codes within {} guesses", solver.depth_max);
-                return error_answer(400, &message);
+                error_answer(400, &message)
             }
-        },
-        _ => {
-            // /api/rank
-            let mut count = 20;
-            if count_text == "all" {
-                count = usize::MAX;
-            } else if !count_text.is_empty() {
-                match count_text.parse() {
-                    Ok(n) => count = n,
-                    Err(_) => return error_answer(400, "n must be a number or all"),
-                }
-            }
-            rank_json(solver, situations.len(), &candidates, count, first)
         }
-    };
+    } else {
+        // /api/rank
+        let mut count = 20;
+        if count_text == "all" {
+            count = usize::MAX;
+        } else if !count_text.is_empty() {
+            match count_text.parse() {
+                Ok(n) => count = n,
+                Err(_) => return error_answer(400, "n must be a number or all"),
+            }
+        }
+        json_answer(rank_json(solver, situations.len(), candidates, count, first))
+    }
+}
+
+/// A JSON answer with status 200 (OK).
+fn json_answer(body: String) -> Answer {
     Answer { status: 200, content_type: "application/json".to_string(), body }
 }
 
@@ -382,18 +481,42 @@ mod tests {
     #[test]
     fn answers() {
         let solver = Solver::new(8);
-        let state = handle(&solver, 'a', "/api/state?s=aabb:10,abcd:12");
+        let mut cache = HashMap::new();
+        let state = handle(&solver, 'a', "/api/state?s=aabb:10,abcd:12", &mut cache);
         assert_eq!(state.status, 200);
         assert!(state.body.starts_with("{\"situations\":[\"aabb:10\",\"abcd:12\"],\"count\":28,"));
-        let tree = handle(&solver, 'a', "/api/tree?s=aabb:10,abcd:12");
+        let tree = handle(&solver, 'a', "/api/tree?s=aabb:10,abcd:12", &mut cache);
         assert!(tree.body.contains("\"tree\":{\"guess\":\"acde\",\"number\":3,\"codes\":28,"));
-        let rank = handle(&solver, 'a', "/api/rank?s=aabb:10&n=1");
+        let rank = handle(&solver, 'a', "/api/rank?s=aabb:10&n=1", &mut cache);
         assert!(rank.body.contains("\"guess\":\"accd\",\"average\":4.5078,\"max\":6"), "{}", rank.body);
-        assert_eq!(handle(&solver, 'a', "/api/state?s=aabb:00,cdef:00").status, 400);
-        assert_eq!(handle(&solver, 'a', "/api/state?s=abcd:31").status, 400);
-        assert_eq!(handle(&solver, 'a', "/nothing").status, 404);
-        let page = handle(&solver, 'a', "/");
+        assert_eq!(handle(&solver, 'a', "/api/state?s=aabb:00,cdef:00", &mut cache).status, 400);
+        assert_eq!(handle(&solver, 'a', "/api/state?s=abcd:31", &mut cache).status, 400);
+        assert_eq!(handle(&solver, 'a', "/nothing", &mut cache).status, 404);
+        let page = handle(&solver, 'a', "/", &mut cache);
         assert!(page.body.contains("<title>Mastermind analysis</title>"));
-        assert!(handle(&solver, 'a', "/app.js").content_type.starts_with("text/javascript"));
+        assert!(handle(&solver, 'a', "/app.js", &mut cache).content_type.starts_with("text/javascript"));
+        let long = format!("/api/state?s={}", "a".repeat(URL_MAX));
+        assert_eq!(handle(&solver, 'a', &long, &mut cache).status, 400);
+    }
+
+    #[test]
+    fn cache() {
+        let solver = Solver::new(8);
+        let mut cache = HashMap::new();
+        // state and errors are not kept
+        handle(&solver, 'a', "/api/state?s=aabb:10", &mut cache);
+        handle(&solver, 'a', "/api/tree?s=abcd:31", &mut cache);
+        assert_eq!(cache.len(), 0);
+        // the same situations in another notation: one entry, same answer
+        let first = handle(&solver, 'a', "/api/tree?s=aabb:10,abcd:12", &mut cache);
+        let second = handle(&solver, 'a', "/api/tree?s=aabb%3A10,%20abcd:12", &mut cache);
+        assert_eq!(cache.len(), 1);
+        assert_eq!(first.body, second.body);
+        assert!(cache.contains_key("/api/tree?s=aabb:10,abcd:12"));
+        // the ranking: one entry for each n
+        handle(&solver, 'a', "/api/rank?s=aabb:10,abcd:12&n=5", &mut cache);
+        handle(&solver, 'a', "/api/rank?s=aabb:10,abcd:12&n=all", &mut cache);
+        assert_eq!(cache.len(), 3);
+        assert!(cache.contains_key("/api/rank?s=aabb:10,abcd:12&n=all"));
     }
 }

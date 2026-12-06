@@ -85,6 +85,69 @@ The page uses the REST interface of the server, which offers the same analysis a
 Example: `/api/rank?s=aabb:10&n=1` gives
 `{"count":256,"ranking":[{"guess":"accd","average":4.5078,"max":6,"candidate":true,"equivalent":95}],"more":36}`
 
+The server keeps the answers of `/api/tree` and `/api/rank` in a cache (at most 500, emptied when full), so the same situations are computed only once. The answers for the start of the game are computed when the server starts (4 s on a PC, about 80 s on a Raspberry Pi 3B+); the server accepts requests after that. Each request is written as one line to the terminal, with its time and the size of the cache.
+
+### Running on a Raspberry Pi behind lighttpd
+
+The server itself only accepts connections from the same computer (127.0.0.1). To make the page reachable from other computers, a web server in front of it passes the requests on (reverse proxy). This is how it runs on a Raspberry Pi 3B+ (Debian 13, 64 bit) that already serves another web site with lighttpd: lighttpd listens on port 8080 and passes everything to the Mastermind server on port 8081.
+
+```
+browser ──► router (port forwarding) ──► ufw ──► lighttpd :8080 ──► mastermind-optimal-solver 127.0.0.1:8081
+```
+
+1. **Build** as a normal user (Rust from the Debian package `rustup`; the Pi needs 34 s to build and 51 s for the tests):
+   ```
+   sudo apt install build-essential git rustup
+   rustup default stable
+   git clone https://github.com/icare4mm/mastermind-optimal-solver.git
+   cd mastermind-optimal-solver
+   cargo build --release && cargo test --release
+   ```
+2. **Install as a systemd service** (as root): a system user without login, the program in `/usr/local/bin`, and the file `/etc/systemd/system/mastermind.service`:
+   ```
+   useradd --system --no-create-home --shell /usr/sbin/nologin mami
+   install -m 755 target/release/mastermind-optimal-solver /usr/local/bin/
+   ```
+   ```
+   [Unit]
+   Description=Mastermind analysis server
+   After=network.target
+
+   [Service]
+   ExecStart=/usr/local/bin/mastermind-optimal-solver --serve --port 8081
+   User=mami
+   Group=mami
+   Restart=on-failure
+   RestartSec=5
+   NoNewPrivileges=true
+   ProtectSystem=strict
+   ProtectHome=true
+   PrivateTmp=true
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+   Then `systemctl daemon-reload`, `systemctl enable --now mastermind`. The output of the server: `journalctl -u mastermind -f`.
+3. **lighttpd** (as root): the file `/etc/lighttpd/conf-available/50-mastermind.conf`, switched on with `lighty-enable-mod mastermind`, checked with `lighttpd -tt -f /etc/lighttpd/lighttpd.conf`, then `systemctl restart lighttpd`:
+   ```
+   server.modules += ( "mod_proxy" )
+
+   $SERVER["socket"] == ":8080" {
+       server.document-root = "/var/www/empty"   # never the files of the other site
+       auth.require = ( )
+       proxy.server = ( "" => ( ( "host" => "127.0.0.1", "port" => 8081 ) ) )
+   }
+   ```
+   `auth.require = ( )` switches off a password that the existing site requires for the whole server. The empty folder `/var/www/empty` (create it with `mkdir`) makes sure that port 8080 never delivers the files of the other site, even if the proxy line is wrong. Test: `curl http://127.0.0.1:8080/index.html` must give `{"error":"unknown path /index.html"}` from the Mastermind server.
+4. **Firewall:** `ufw allow 8080/tcp comment 'Mastermind analysis'`; for access from the internet, the router forwards an outside port to port 8080 of the Pi.
+
+**Update** after a change in the repository:
+```
+cd ~/mastermind-optimal-solver && git pull && cargo build --release
+sudo install -m 755 target/release/mastermind-optimal-solver /usr/local/bin/
+sudo systemctl restart mastermind
+```
+
 ### Output formats
 
 Responses are written with `X` for "right color at the right position" and `O` for "right color at a wrong position". For example, `XO--` means one `X` and one `O`. There are 14 possible responses.
