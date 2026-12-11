@@ -20,10 +20,111 @@ code, .code, .codes, table, input {
   font-family: Consolas, "Courier New", monospace;
 }
 
-/* codes in the list of situations and in the tree: bold */
-#situation-list span.code, .tree span.code {
-  font-weight: bold;
+/* A code: four colored pegs (see codeSpan in app.js). */
+span.code {
+  display: inline-block;
+  white-space: nowrap;
+  vertical-align: middle;
 }
+.peg {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.15em;
+  border-radius: 50%;          /* a square with round corners = a circle */
+  /* a light edge, so that white is visible: black at 25 % opacity, so it
+     takes on a bit of the peg's own color */
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  vertical-align: middle;
+  /* Light from the upper right makes the peg look round (3D):
+     a white highlight at the upper right that fades out, and a shade
+     toward the edge at the lower left. Both are drawn over the color
+     (background-color of .color-a to .color-f). */
+  background-image:
+    radial-gradient(circle at 68% 30%, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 38%),
+    radial-gradient(circle at 68% 30%, rgba(0, 0, 0, 0) 45%, rgba(0, 0, 0, 0.35) 100%);
+  /* a small shadow at the lower left, away from the light */
+  box-shadow: -1px 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+/* Buttons of the same width: the small ones at the board, the larger
+   ones of the analysis (one per row) */
+#board button, #reset-button {
+  width: 5em;
+}
+#analysis-buttons div {
+  margin-bottom: 0.5em;
+}
+#analysis-buttons button {
+  width: 11em;
+}
+
+/* The board (board.js): the wheel of colors and the four slots */
+#board {                       /* wheel above the slots: fits on a phone */
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.2em;
+  margin: 1em 0;
+}
+#wheel {
+  position: relative;          /* the pegs are placed inside it (left, top) */
+  width: 9em;
+  height: 9em;
+}
+#wheel .peg {
+  position: absolute;
+  margin: 0;
+  cursor: grab;
+  touch-action: none;          /* a finger on a peg drags, does not scroll */
+}
+#slots-row, #response-row {
+  display: flex;
+  align-items: center;
+  gap: 1.5em;
+  margin-bottom: 0.8em;
+}
+#slots {
+  display: flex;
+  gap: 0.5em;
+}
+#response-select {             /* larger, so the circles ●○ are easy to see */
+  font-size: 1.25em;
+}
+.peg.big, .slot {
+  width: 2.2em;
+  height: 2.2em;
+  margin: 0;
+}
+.slot {                        /* an empty slot: a hole */
+  display: inline-block;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  background-color: rgba(0, 0, 0, 0.08);
+  box-shadow: inset 1px 1px 3px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+  touch-action: none;          /* a finger on a slot drags, does not scroll */
+}
+.slot.peg {                    /* a filled slot: looks like the other pegs */
+  box-shadow: -1px 1px 2px rgba(0, 0, 0, 0.35);
+}
+.peg.chosen {                  /* the color chosen by a tap */
+  outline: 3px solid #333;
+  outline-offset: 2px;
+}
+.peg.dragged {                 /* the peg that follows the pointer */
+  position: fixed;
+  pointer-events: none;        /* so the slot below it can be found */
+  z-index: 10;
+}
+
+/* The six colors: a to f */
+.color-a { background-color: #ffffff; }   /* white */
+.color-b { background-color: #ffd43b; }   /* yellow */
+.color-c { background-color: #e03131; }   /* red */
+.color-d { background-color: #2f9e44; }   /* green */
+.color-e { background-color: #1c7ed6; }   /* blue */
+.color-f { background-color: #000000; }   /* black */
 
 /* the example text in the empty input field: pale, so it does not look
    like real input */
@@ -48,10 +149,11 @@ section {
   font-weight: bold;
 }
 
-/* list of codes */
+/* list of codes: several codes per line, with space between them */
 .codes {
-  line-height: 1.6;
-  word-spacing: 0.5em;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em 1.2em;
 }
 
 /* ranking */

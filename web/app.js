@@ -35,7 +35,7 @@ async function askServer(path, list, extra) {
 async function addSituation(text) {
   text = text.trim();
   if (text === "") {
-    showMessage("Enter a situation first, e.g. aabb:10 (Tab takes the example over).");
+    showMessage("Put a guess on the board first (or type a situation, e.g. aabb:10).");
     return;
   }
   const newList = situations.concat([text]);
@@ -46,7 +46,7 @@ async function addSituation(text) {
     return;
   }
   setSituations(newList);
-  document.getElementById("situation-input").value = "";
+  clearBoard();   // empties the board and the input field (board.js)
 }
 
 // Replaces the situations and shows the new state.
@@ -107,7 +107,9 @@ async function showResult(path, extra, show) {
 function showCodes(data, result) {
   const p = document.createElement("p");
   p.className = "codes";
-  p.textContent = data.codes.join(" ");
+  for (let i = 0; i < data.codes.length; i++) {
+    p.appendChild(codeSpan(data.codes[i]));
+  }
   result.appendChild(p);
 }
 
@@ -131,12 +133,11 @@ function showRanking(data, result) {
     cell.className = "code";
     cell.textContent = "";
     const link = document.createElement("a");
-    link.textContent = entry.guess;
-    link.title = "use this guess";
+    link.appendChild(codeSpan(entry.guess));
+    link.title = "use this guess (" + entry.guess + ")";
     link.onclick = function () {
-      const input = document.getElementById("situation-input");
-      input.value = entry.guess + ":";
-      input.focus();
+      setBoard(entry.guess);   // see board.js
+      document.getElementById("board").scrollIntoView();
     };
     cell.appendChild(link);
   }
@@ -221,12 +222,26 @@ function treeNode(node, path, response, open) {
   return details;
 }
 
-// A code like "acde" in the fixed-width font (class "code", see style.css).
+// A code like "acde" as four colored pegs. The letters stay in the
+// background: the server and the address use them, the page shows colors
+// (a = white, b = yellow, c = red, d = green, e = blue, f = black; the
+// colors themselves are in style.css, classes color-a to color-f).
+// Moving the mouse over the pegs shows the letters (title = tooltip).
 function codeSpan(code) {
   const span = document.createElement("span");
   span.className = "code";
-  span.textContent = code;
+  span.title = code;
+  for (let i = 0; i < code.length; i++) {
+    span.appendChild(pegSpan(code[i]));
+  }
   return span;
+}
+
+// One peg of color `letter` ("a" to "f").
+function pegSpan(letter) {
+  const peg = document.createElement("span");
+  peg.className = "peg color-" + letter;
+  return peg;
 }
 
 function responseLabel(response) {

@@ -7,29 +7,53 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <!-- on phones: use the width of the screen, do not zoom out -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mastermind analysis</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
+  <script src="board.js" defer></script>
 </head>
 <body>
   <h1>Mastermind analysis</h1>
   <p class="hint">
-    4 positions, 6 colors (a to f). Enter a guess with its response, e.g.
-    <code>aabb:10</code>: the guess aabb got 1 peg for right color and position
-    and 0 pegs for right color at a wrong position.
-    In the empty field, the Tab key takes the example over.
+    Drag colors from the circle onto the four slots (or tap a color, then a
+    slot), choose the response and press Add.
+    ● (black): a peg with the right color at the right position;
+    ○ (white): a peg with the right color at a wrong position.
+    The field shows the situation as text, e.g. <code>aabb:10</code>
+    (a = white, b = yellow, c = red, d = green, e = blue, f = black);
+    you can also type it there.
   </p>
 
   <!-- 1. Situations -->
   <section>
     <h2>Situations</h2>
-    <form id="add-form">
-      <input id="situation-input" placeholder="aabb:10" size="10" autocomplete="off">
-      <button type="submit">Add</button>
-      <button type="button" id="undo-button">Undo</button>
-      <button type="button" id="reset-button">New game</button>
-    </form>
+    <button type="button" id="reset-button" title="new game">New</button>
+    <!-- the board (board.js): drag a color from the wheel onto a slot,
+         or tap the color, then the slot; choose the response -->
+    <div id="board">
+      <div id="wheel"></div>
+      <div>
+        <div id="slots-row">
+          <div id="slots"></div>
+          <!-- not needed: colors can be dragged out of the slots one by one
+          <button type="button" id="clear-button">Clear</button>
+          -->
+        </div>
+        <div id="response-row">
+          <label>Response
+            <select id="response-select"></select>   <!-- filled by board.js -->
+          </label>
+        </div>
+        <form id="add-form">
+          <input id="situation-input" placeholder="aabb:10" size="10" autocomplete="off">
+          <button type="submit">Add</button>
+          <button type="button" id="undo-button">Undo</button>
+        </form>
+      </div>
+    </div>
     <ol id="situation-list"></ol>
     <p id="message"></p>
     <p id="status"></p>
@@ -38,13 +62,17 @@
   <!-- 2. Analysis -->
   <section>
     <h2>Analysis</h2>
-    <button type="button" id="codes-button">Show codes</button>
-    <button type="button" id="rank-button">Rank next guesses</button>
-    <select id="rank-count">
-      <option value="20">best 20</option>
-      <option value="all">all</option>
-    </select>
-    <button type="button" id="tree-button">Optimal tree</button>
+    <div id="analysis-buttons">
+      <div><button type="button" id="codes-button">Show valid codes</button></div>
+      <div>
+        <button type="button" id="rank-button">Rank next guesses</button>
+        <select id="rank-count">
+          <option value="20">best 20</option>
+          <option value="all">all</option>
+        </select>
+      </div>
+      <div><button type="button" id="tree-button">Show optimal tree</button></div>
+    </div>
     <div id="result"></div>
   </section>
 </body>

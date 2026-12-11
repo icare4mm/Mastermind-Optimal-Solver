@@ -38,6 +38,7 @@ use std::time::Instant;
 const INDEX_HTML: &str = include_str!("../web/index.html");
 const STYLE_CSS: &str = include_str!("../web/style.css");
 const APP_JS: &str = include_str!("../web/app.js");
+const BOARD_JS: &str = include_str!("../web/board.js");
 const FAVICON_SVG: &str = include_str!("../web/favicon.svg");
 
 const HELP: &str = "Mastermind analysis server. Endpoints:
@@ -147,6 +148,7 @@ fn handle(solver: &Solver, first: char, url: &str, cache: &mut HashMap<String, A
         "/" => return file_answer("text/html; charset=utf-8", INDEX_HTML),
         "/style.css" => return file_answer("text/css; charset=utf-8", STYLE_CSS),
         "/app.js" => return file_answer("text/javascript; charset=utf-8", APP_JS),
+        "/board.js" => return file_answer("text/javascript; charset=utf-8", BOARD_JS),
         "/favicon.svg" => return file_answer("image/svg+xml", FAVICON_SVG),
         "/api" => return file_answer("text/plain; charset=utf-8", HELP),
         _ => {}
@@ -498,6 +500,7 @@ mod tests {
         let page = handle(&solver, 'a', "/", &mut cache);
         assert!(page.body.contains("<title>Mastermind analysis</title>"));
         assert!(handle(&solver, 'a', "/app.js", &mut cache).content_type.starts_with("text/javascript"));
+        assert!(handle(&solver, 'a', "/board.js", &mut cache).body.contains("function buildWheel"));
         let icon = handle(&solver, 'a', "/favicon.svg", &mut cache);
         assert_eq!(icon.content_type, "image/svg+xml");
         assert!(icon.body.starts_with("<svg"));
